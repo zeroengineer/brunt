@@ -15,6 +15,7 @@ import '../add_entry/add_entry_sheet.dart';
 import '../common/pickers.dart';
 import '../history/paged_tx_list.dart';
 import 'account_form.dart';
+import 'got_back_sheet.dart';
 
 /// Account detail (spec §4.9 #4): history, edit, adjust balance, archive, delete.
 class AccountDetailScreen extends ConsumerWidget {
@@ -166,13 +167,21 @@ class AccountDetailScreen extends ConsumerWidget {
       Wrap(spacing: 8, runSpacing: 8, children: [
         if (!upi)
           PillButton(label: 'Adjust balance', icon: LucideIcons.scale, dense: true, variant: PillVariant.soft, onPressed: () => _adjust(context, ref, a)),
-        PillButton(
-          label: card ? 'Pay card' : (type == AccountType.loan ? 'Pay back' : (type == AccountType.lent ? 'Got it back' : 'Transfer')),
-          icon: LucideIcons.arrowLeftRight,
-          dense: true,
-          variant: PillVariant.soft,
-          onPressed: () => showAddEntrySheet(context, presetType: TxType.transfer, presetAccount: owed ? null : a.id, presetTo: owed ? a.id : null),
-        ),
+        if (type == AccountType.lent)
+          PillButton(
+            label: 'Got it back',
+            icon: LucideIcons.handCoins,
+            dense: true,
+            onPressed: () => showGotBackSheet(context, lentId: a.id),
+          )
+        else
+          PillButton(
+            label: card ? 'Pay card' : (type == AccountType.loan ? 'Pay back' : 'Transfer'),
+            icon: LucideIcons.arrowLeftRight,
+            dense: true,
+            variant: PillVariant.soft,
+            onPressed: () => showAddEntrySheet(context, presetType: TxType.transfer, presetAccount: owed ? null : a.id, presetTo: owed ? a.id : null),
+          ),
         PillButton(label: 'Edit', icon: LucideIcons.pencil, dense: true, variant: PillVariant.soft, onPressed: () => showAccountForm(context, existing: a)),
         for (final r in reserves.where((r) => r.balance > 0))
           PillButton(
@@ -183,6 +192,7 @@ class AccountDetailScreen extends ConsumerWidget {
             onPressed: () => _release(context, ref, a, r),
           ),
       ]),
+      if (type == AccountType.lent) _LentOpenList(lentId: a.id),
       const SizedBox(height: 8),
       const SectionHeader('History', padding: EdgeInsets.fromLTRB(4, 16, 4, 0)),
     ]);
@@ -209,5 +219,40 @@ class AccountDetailScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(BSpace.gutter, 8, BSpace.gutter, 40),
       ),
     );
+  }
+}
+
+/// Who still owes you, one row per lent entry; tap one to record it coming back.
+class _LentOpenList extends ConsumerWidget {
+  const _LentOpenList({required this.lentId});
+  final int lentId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = (ref.watch(lentEntriesProvider(lentId)).value ?? const []).where((e) => !e.settled).toList();
+    if (open.isEmpty) return const SizedBox.shrink();
+    final today = Dates.day(DateTime.now());
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionHeader('Owed to you', padding: EdgeInsets.fromLTRB(4, 16, 4, 8)),
+      AppCard(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(children: [
+          for (final e in open)
+            ListTile(
+              dense: true,
+              onTap: () => showGotBackSheet(context, lentId: lentId, entryTxId: e.txId),
+              title: Text(e.name, style: BText.body.copyWith(fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                [
+                  'lent ${Dates.short(e.lentOn)}',
+                  if (e.dueBack != null) '${e.isOverdue(today) ? 'overdue since' : 'due'} ${Dates.short(e.dueBack!)}',
+                ].join(' · '),
+                style: BText.caption.copyWith(color: e.isOverdue(today) ? BColors.warning : null),
+              ),
+              trailing: Text(Money.format(e.owed), style: BText.amount(size: 15)),
+            ),
+        ]),
+      ),
+    ]);
   }
 }

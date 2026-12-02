@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart';
 
 import '../../core/constants.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
+import '../../domain/lent/lent_entries.dart';
 import '../../domain/report/report_row.dart';
 import '../db/database.dart';
 
@@ -322,4 +324,14 @@ class Queries {
     ).get();
     return {for (final r in rows) r.read<String>('ym'): r.readNullable<int>('s') ?? 0};
   }
+
+  /// Every loan you gave (oldest first) with what is still owed on each, for the Lent out account [lentId].
+  Stream<List<LentEntry>> watchLentEntries(int lentId) => (db.select(db.transactions)
+        ..where((t) => t.type.equals(TxType.transfer.code) & (t.accountId.equals(lentId) | t.toAccountId.equals(lentId))))
+      .watch()
+      .map((rows) => buildLentEntries([
+            for (final r in rows)
+              LentMove(txId: r.id, amount: r.amount, date: Dates.parseIso(r.date), note: r.note, incoming: r.toAccountId == lentId,
+                  otherAccountId: r.toAccountId == lentId ? r.accountId : r.toAccountId),
+          ]));
 }

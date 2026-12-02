@@ -11,6 +11,7 @@ import '../../core/money.dart';
 import '../../data/db/database.dart';
 import '../../data/repositories/ledger.dart';
 import '../../design/design.dart';
+import '../accounts/got_back_sheet.dart';
 import '../common/pickers.dart';
 
 /// Floating + sheet (spec §4.6): Expense | Income | Transfer. Pass [existing] to edit.
@@ -430,6 +431,26 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           },
         ),
       ]),
+      if (_editing && widget.existing!.type == TxType.transfer.code)
+        Builder(builder: (context) {
+          final to = accounts.byId(widget.existing!.toAccountId);
+          if (to == null || to.type != AccountType.lent.code) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: PillButton(
+              label: 'Got it back',
+              icon: LucideIcons.handCoins,
+              dense: true,
+              expand: true,
+              variant: PillVariant.soft,
+              onPressed: () {
+                final nav = Navigator.of(context, rootNavigator: true);
+                Navigator.pop(context);
+                showGotBackSheet(nav.context, lentId: to.id, entryTxId: widget.existing!.id);
+              },
+            ),
+          );
+        }),
       const SizedBox(height: 14),
       AmountKeypad(value: _amount, onChanged: (v) => setState(() => _amount = v)),
       const SizedBox(height: 14),
