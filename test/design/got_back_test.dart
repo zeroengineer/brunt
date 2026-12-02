@@ -5,12 +5,21 @@ import 'package:brunt/features/accounts/account_detail_screen.dart';
 import 'package:brunt/features/add_entry/add_entry_sheet.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'widgets_test.dart' show seeded, host, settle;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  setUpAll(() async {
+    final loader = FontLoader('Manrope');
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+      loader.addFont(rootBundle.load('assets/fonts/Manrope-$w.ttf'));
+    }
+    await loader.load();
+  });
 
   setUp(() {
     final v = TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;

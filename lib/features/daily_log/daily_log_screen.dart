@@ -30,6 +30,17 @@ class _DailyLogScreenState extends ConsumerState<DailyLogScreen> {
   DateTime _day = Dates.day(DateTime.now());
   final Map<int, int> _accountOverride = {};
 
+  /// Month shown in the strip; null = the current month.
+  String? _viewMonth;
+
+  void _showMonth(String ym, String current) {
+    final today = Dates.day(DateTime.now());
+    setState(() {
+      _viewMonth = ym == current ? null : ym;
+      _day = ym == current ? today : Dates.lastOfMonth(Dates.firstOfYearMonth(ym));
+    });
+  }
+
   Future<void> _log(TemplateRow t, DailyLogState state, {int? amount, int? account}) async {
     final s = ref.read(sessionProvider);
     if (s == null) return;
@@ -109,13 +120,26 @@ class _DailyLogScreenState extends ConsumerState<DailyLogScreen> {
     if (month == null) return const Center(child: CircularProgressIndicator());
 
     final today = Dates.day(DateTime.now());
-    final first = Dates.firstOfYearMonth(month.yearMonth);
+    final tracked = ref.watch(trackedMonthsProvider).value ?? [month.yearMonth];
     final onboarded = settings[SettingKeys.onboardedAt];
-    final startDay = onboarded != null && onboarded.isNotEmpty && Dates.parseIso(onboarded).isAfter(first) ? Dates.parseIso(onboarded) : first;
-    final days = Dates.range(startDay.isAfter(today) ? today : startDay, today).toList();
-    if (!days.any((d) => DateUtils.isSameDay(d, _day))) _day = today;
+    final onboardedDay = onboarded != null && onboarded.isNotEmpty ? Dates.parseIso(onboarded) : null;
+    final current = month.yearMonth;
+    final viewYm = _viewMonth != null && tracked.contains(_viewMonth) ? _viewMonth! : current;
+    final isCurrent = viewYm == current;
+    final first = Dates.firstOfYearMonth(viewYm);
+    final last = isCurrent || Dates.lastOfMonth(first).isAfter(today) ? today : Dates.lastOfMonth(first);
+    final startDay = onboardedDay != null && onboardedDay.isAfter(first) ? onboardedDay : first;
+    final days = Dates.range(startDay.isAfter(last) ? last : startDay, last).toList();
+    if (!days.any((d) => DateUtils.isSameDay(d, _day))) _day = last;
 
-    final logs = ref.watch(dailyLogsProvider((Dates.iso(first), Dates.iso(today)))).value ?? const <DailyLogRow>[];
+    // previous month: tracked, and not wholly before onboarding
+    final prevYm = Dates.prevYearMonth(viewYm);
+    final hasPrev = tracked.contains(prevYm) &&
+        (onboardedDay == null || !onboardedDay.isAfter(Dates.lastOfMonth(Dates.firstOfYearMonth(prevYm))));
+    final nextYm = Dates.nextYearMonth(viewYm);
+    final hasNext = !isCurrent && tracked.contains(nextYm);
+
+    final logs = ref.watch(dailyLogsProvider((Dates.iso(first), Dates.iso(last)))).value ?? const <DailyLogRow>[];
     final byKey = {for (final l in logs) (l.date, l.templateId): l};
     List<TemplateRow> activeOn(DateTime d) =>
         templates.where((t) => ScheduleExpander.dailyOccurrences(specOf(t), d, d).isNotEmpty).toList();
@@ -146,7 +170,32 @@ class _DailyLogScreenState extends ConsumerState<DailyLogScreen> {
             Text(DateUtils.isSameDay(_day, today) ? 'Today' : Dates.short(_day), style: BText.label.copyWith(color: BColors.primaryLight)),
           ]),
         ),
-        DateStrip(days: days, selected: _day, marks: marks, onChanged: (d) => setState(() => _day = d)),
+        if (hasPrev || hasNext)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(BSpace.gutter - 4, 0, BSpace.gutter - 4, 6),
+            child: Row(children: [
+              IconButton(
+                tooltip: 'Previous month',
+                visualDensity: VisualDensity.compact,
+                onPressed: hasPrev ? () => _showMonth(prevYm, current) : null,
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Expanded(
+                child: Text(
+                  Dates.monthLabel(viewYm),
+                  textAlign: TextAlign.center,
+                  style: BText.label.copyWith(color: isCurrent ? BColors.text : BColors.warning),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next month',
+                visualDensity: VisualDensity.compact,
+                onPressed: hasNext ? () => _showMonth(nextYm, current) : null,
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ]),
+          ),
+        DateStrip(key: ValueKey(viewYm), days: days, selected: _day, marks: marks, onChanged: (d) => setState(() => _day = d)),
         Expanded(
           child: templates.isEmpty
               ? const EmptyState(

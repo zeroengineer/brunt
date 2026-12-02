@@ -24,6 +24,9 @@ final templatesProvider = StreamProvider<List<TemplateRow>>((ref) => _whenUnlock
 
 final monthProvider = StreamProvider<MonthRow?>((ref) => _whenUnlocked(ref, (s) => s.queries.watchLatestMonth()));
 
+/// Year-months BRUNT tracks, oldest first.
+final trackedMonthsProvider = StreamProvider<List<String>>((ref) => _whenUnlocked(ref, (s) => s.queries.watchTrackedMonths()));
+
 final settingsProvider = StreamProvider<Map<String, String>>((ref) => _whenUnlocked(ref, (s) => s.settings.watchAll()));
 
 /// Cache key for computed month state (spec §10.1 L1): (month id, version).

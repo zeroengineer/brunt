@@ -89,6 +89,10 @@ class Queries {
   Stream<MonthRow?> watchLatestMonth() =>
       (db.select(db.months)..orderBy([(m) => OrderingTerm.desc(m.yearMonth)])..limit(1)).watchSingleOrNull();
 
+  /// Year-months BRUNT tracks ('2026-11', '2026-12'), oldest first.
+  Stream<List<String>> watchTrackedMonths() =>
+      (db.select(db.months)..orderBy([(m) => OrderingTerm.asc(m.yearMonth)])).watch().map((r) => [for (final m in r) m.yearMonth]);
+
   Future<List<MonthRow>> months() => (db.select(db.months)..orderBy([(m) => OrderingTerm.asc(m.yearMonth)])).get();
 
   Stream<List<PlannedRow>> watchPlanned(int monthId) => (db.select(db.plannedItems)
